@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; worker-src 'self'; img-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<link rel="manifest" href="./app.webmanifest">
+<link rel="icon" href="./192.png">
+<meta name="theme-color" content="#124943">
+<title>IELTS 365 · 学习手记</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:680px;background:#f4f5ef;color:#173e39;font:16px/1.6 system-ui;padding:18px}
+header{background:#124943;color:white;border-radius:22px;padding:22px;background-image:radial-gradient(circle at 105% -15%,#ffffff15 35%,transparent 35%,transparent 42%,#ffffff12 42%,#ffffff12 43%,transparent 43%)}
+small{letter-spacing:2px;color:#cce982}h1{margin:6px 0;font-size:28px}
+section,details{background:white;border:1px solid #dee5df;border-radius:16px;padding:16px;margin:14px 0}
+summary,label{font-weight:600}label{display:block;margin:10px 0;font-size:14px}
+input,textarea,button{font:inherit;font-size:16px;border-radius:10px;padding:11px;border:1px solid #ccdcd4;color:inherit;min-width:0}
+input,textarea{width:100%;background:#fafbf8;margin-top:5px;font-weight:400;display:block}
+button{background:#e6efe9;border:none;cursor:pointer;font-weight:600}
+.row{display:flex;gap:8px;align-items:end}.row>*{flex:1;margin:0}
+#save{background:#144c42;color:white;width:100%;margin-top:8px}
+p{font-size:14px;color:#536761;margin:8px 0}#msg{position:sticky;top:0;background:#e4f3bc;padding:9px;border-radius:9px;z-index:1}
+#list button{width:100%;margin-top:8px;text-align:left;overflow-wrap:anywhere}
+#install{background:#cce982;margin:12px 0 0}
+#network{color:#fff;margin-bottom:0}
+@media (display-mode: standalone){#install,#how{display:none}}
+</style>
+<header><small>IELTS 365　 /　离线日记</small><h1>学习手记</h1><div id="stats"></div><p id="network">正在准备离线使用…</p>
+<button id="install" hidden>安装到手机桌面</button></header>
+<details id="how"><summary>如何添加到安卓桌面？</summary>
+用 Chrome 打开本页，等待显示离线就绪。点击安装按钮，或点右上角 ⋮ → 添加到主屏幕 → 安装。若之前用下载版手记，请先在原文件中备份 JSON，再到本页底部导入。不要清除浏览器数据。</details>
+<p id="msg" role="status">仅存本机浏览器。请定期导出 JSON，清理浏览器可能丢失记录。</p>
+<section>
+<div class="row"><label>学习日期<input type="date" id="date"></label><button id="today">回到今天</button></div>
+<p id="state"></p>
+<div id="fields"></div>
+<details id="more"><summary>单词、错题与听说读写</summary></details>
+<div id="end"></div>
+<button id="save">保存这一天</button>
+</section>
+<section><b>历史记录</b><input id="query" type="search" placeholder="搜索日期、主题、单词或成绩"><div id="list"></div></section>
+<section><b>我的学习档案</b>
+<p>TXT 可直接阅读。JSON 用于恢复本工具的数据。文件为明文，建议保存到手机内部存储 Documents/IELTS365。</p>
+<div class="row"><button id="txt">导出 TXT 总档</button><button id="json">备份 JSON</button></div>
+<label>合并本工具的 JSON 备份<input type="file" id="file" accept=".json,application/json"></label>
+<p>只添加缺少的日期，不覆盖同日记录。暂不支持其他 APP 或 ZIP。工具不会读取聊天或上传内容。</p>
+</section>
+<script>
+'use strict'
+const $=id=>document.getElementById(id)
+const labels=['学习主题','每日课程正文与实际练习','学习日 Day','学习时长（分钟）','新增词汇','已掌握知识','错题、语法与订正','听力','口语','阅读','写作','测试成绩','教师评价与待加强项','下次计划']
+const inputs=labels.map((name,i)=>{
+  const label=document.createElement('label')
+  label.textContent=name
+  const e=document.createElement([0,2,3,11].includes(i)?'input':'textarea')
+  if(i===1){e.rows=6;e.placeholder='在这里粘贴当天课程、自己的作答和批改，也可手写笔记。'}
+  if(i===2||i===3){e.type='number';e.min=i===2?1:0;e.max=i===2?365:1440}
+  e.id='f'+i
+  label.append(e)
+  $(i<4?'fields':i<11?'more':'end').append(label)
+  return e
+})
+const key='ielts365.local.diary.1'
+const say=s=>$('msg').textContent=s
+const today=()=>{const d=new Date();return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
+const validDate=d=>/^\d{4}-\d\d-\d\d$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().startsWith(d)
+function check(a){
+ if(!a||a.version!==1||!a.days||typeof a.days!=='object'||Array.isArray(a.days))throw Error()
+ for(const [d,v] of Object.entries(a.days)){
+  if(!validDate(d)||!Array.isArray(v)||v.length!==labels.length||!v.every(x=>typeof x==='string')||!v.some(x=>x.trim()))throw Error()
+  for(const i of [2,3])if(v[i]&&(!/^\d+$/.test(v[i])||+v[i]<+inputs[i].min||+v[i]>+inputs[i].max))throw Error()
+ }
+ return a.days
+}
+let days={},raw=null,temporary=false,current,dirty=false
+try{
+ raw=localStorage.getItem(key)
+ if(raw!==null)days=check(JSON.parse(raw))
+}catch{temporary=true}
+const warning='本地存储不可用或原数据异常，当前仅临时保存。关闭前务必导出 JSON，原数据不会被覆盖。'
+function store(next){
+ if(!temporary){
+  try{
+   if(localStorage.getItem(key)!==raw){say('另一窗口已更改记录。请复制草稿后重新打开。');return false}
+   const data=JSON.stringify({version:1,days:next})
+   localStorage.setItem(key,data)
+   raw=data
+  }catch{temporary=true}
+ }
+ days=next
+ render()
+ return true
+}
+function openDay(d){
+ if(!validDate(d)||(dirty&&!confirm('舍弃未保存的修改并切换日期？'))){$('date').value=current;return}
+ current=$('date').value=d
+ inputs.forEach((e,i)=>e.value=days[d]?.[i]??'')
+ $('state').textContent=days[d]?'已载入当天记录，可继续追加。':'新记录 · 可选择过去日期补记'
+ dirty=false
+ say(temporary?warning:'仅保存在此浏览器，请定期导出 JSON。')
+}
+function render(){
+ const dates=Object.keys(days).sort().reverse()
+ $('stats').textContent='已记录 '+dates.length+' 天　·　累计 '+dates.reduce((s,d)=>s+Number(days[d][3]),0)+' 分钟'
+ const list=$('list')
+ list.replaceChildren()
+ for(const d of dates){
+  const v=days[d]
+  if(![d,...v].join(' ').toLowerCase().includes($('query').value.trim().toLowerCase()))continue
+  const btn=document.createElement('button')
+  btn.textContent=d+(v[2]?' · Day '+v[2]:'')+(v[11]?' · '+v[11]:'')+'　'+(v[0]||v[1]||'学习记录').slice(0,36)
+  btn.onclick=()=>{openDay(d);window.scrollTo(0,0)}
+  list.append(btn)
+ }
+ if(!list.childElementCount)list.textContent=dates.length?'没有匹配的记录':'保存后在这里按日期回看。'
+}
+inputs.forEach(e=>e.oninput=()=>{dirty=true;say(temporary?warning:'有未保存的修改，请点击「保存这一天」。')})
+$('date').onchange=e=>openDay(e.target.value)
+$('today').onclick=()=>openDay(today())
+$('query').oninput=render
+$('save').onclick=()=>{
+ if($('date').value!==current)return say('请先选定有效日期。')
+ if(!inputs.every(e=>e.reportValidity()))return
+ const v=inputs.map(e=>e.value)
+ if(!v.some(x=>x.trim()))return say('请先填写学习内容。')
+ if(store({...days,[current]:v})){
+  dirty=false
+  $('state').textContent='已载入当天记录，可继续追加。'
+  say(temporary?warning:current+' 已保存到本机浏览器。')
+ }
+}
+window.onbeforeunload=e=>{if(dirty||temporary&&Object.keys(days).length){e.preventDefault();e.returnValue=true}}
+function download(ext){
+ if(dirty)return say('请先保存当前修改，再导出。')
+ const dates=Object.keys(days).sort()
+ if(!dates.length)return say('还没有可导出的记录。')
+ const text=ext==='json'?JSON.stringify({version:1,days},null,2):
+ '\ufeffIELTS 365 个人学习成长档案\n\n'+dates.map(d=>'━━ '+d+' ━━\n'+days[d].map((v,i)=>v?labels[i]+'：'+v:'').filter(Boolean).join('\n')).join('\n\n')
+ const link=document.createElement('a')
+ link.href=URL.createObjectURL(new Blob([text],{type:ext==='json'?'application/json':'text/plain;charset=utf-8'}))
+ link.download='IELTS365_'+today()+'_'+Date.now()+'.'+ext
+ document.body.append(link);link.click();link.remove()
+ setTimeout(()=>URL.revokeObjectURL(link.href),60000)
+ say('已请求下载 '+dates.length+' 天记录，请在手机「下载」中确认文件。')
+}
+$('txt').onclick=()=>download('txt')
+$('json').onclick=()=>download('json')
+$('file').onchange=async function(){
+ const file=this.files[0];this.value=''
+ if(!file)return
+ try{
+  const data=check(JSON.parse(await file.text()))
+  if(dirty)return say('请先保存当前记录，再导入。')
+  const fresh=Object.keys(data).filter(d=>!(d in days))
+  const info='新增 '+fresh.length+' 天，跳过同日 '+(Object.keys(data).length-fresh.length)+' 天。'
+  if(!fresh.length)return say(info)
+  if(confirm(info+'确认合并？')&&store({...data,...days})){openDay(current);say(info+(temporary?warning:''))}
+ }catch{say('无法读取此备份，请检查 JSON 格式。')}
+}
+render();openDay(today())
+
+let installEvent
+window.addEventListener('beforeinstallprompt',event=>{
+  event.preventDefault()
+  installEvent=event
+  $('install').hidden=false
+})
+$('install').onclick=async()=>{
+  const event=installEvent
+  if(!event)return
+  installEvent=null
+  $('install').hidden=true
+  try{await event.prompt()}catch{$('how').open=true}
+}
+window.addEventListener('appinstalled',()=>{
+  $('install').hidden=true
+  $('how').hidden=true
+})
+async function prepareOffline(){
+  const reg=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'})
+  const ready=()=> {
+    $('network').textContent=reg.waiting && reg.active
+      ? '新版已就绪，保存后关闭所有手记窗口再打开。'
+      : '离线就绪 · 记录仅存本机'
+  }
+  function watch(){
+    const worker=reg.installing
+    worker?.addEventListener('statechange',()=>{
+      if(worker.state==='redundant'&&!reg.active)offlineError()
+      else if(reg.active)ready()
+    })
+  }
+  reg.addEventListener('updatefound',watch)
+  watch()
+  if(!reg.active&&!reg.installing&&!reg.waiting)throw Error()
+  await navigator.serviceWorker.ready
+  ready()
+  const refresh=()=>{if(!document.hidden&&navigator.onLine)reg.update().catch(()=>{})}
+  document.addEventListener('visibilitychange',refresh)
+  window.addEventListener('online',refresh)
+}
+function offlineError(){
+  $('network').textContent='离线安装未完成，请联网后用 Chrome 重新打开站点。'
+}
+prepareOffline().catch(offlineError)
+</script></html>

@@ -38,7 +38,10 @@ with TemporaryDirectory() as root, sync_playwright() as pw:
     page.fill('#courseTitle', 'Example')
     page.fill('#courseBody', 'Test lesson')
     worker = site / 'sw.js'
+    # SimpleHTTPRequestHandler compares Last-Modified at whole-second resolution.
+    next_mtime = int(worker.stat().st_mtime) + 1
     worker.write_text(worker.read_text().replace('prefix + ', "prefix + 'next-' + "))
+    os.utime(worker, (next_mtime, next_mtime))
     page.evaluate('async () => { await (await navigator.serviceWorker.ready).update() }')
     page.wait_for_selector('#updateReady', state='attached')
     page.wait_for_function("!document.querySelector('#updateReady').hidden")
