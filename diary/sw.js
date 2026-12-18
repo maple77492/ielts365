@@ -1,6 +1,6 @@
 const scope = self.registration.scope;
 const prefix = 'ielts365:' + scope + ':';
-const cacheName = prefix + '70c64dc64cb367ec';
+const cacheName = prefix + 'fc65ca78a83fb0a4';
 const files = ['index.html', 'app.webmanifest', '192.png', '512.png'];
 const urls = files.map(file => new URL(file, scope).href);
 self.addEventListener('install', event => {

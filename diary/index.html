@@ -31,6 +31,11 @@ p{font-size:14px;color:#536761;margin:8px 0}#msg{position:sticky;top:0;backgroun
 <section>
 <div class="row"><label>学习日期<input type="date" id="date"></label><button id="today">回到今天</button></div>
 <p id="state"></p>
+<button id="paste" style="width:100%;background:#cce982">从 ChatGPT 一键导入</button>
+<details id="manual"><summary>手动粘贴与格式说明</summary>
+<p>复制一天的内容。按行标注日期、Day、主题、学习时长、词汇、错题、成绩、明日计划可自动分栏。无日期时使用上方日期。同日追加全文，只补空栏。</p>
+<textarea id="pasteText" aria-label="学习内容" rows="5" placeholder="日期：2026-01-01&#10;Day 001&#10;主题：一般现在时&#10;学习时长：30分钟"></textarea>
+<button id="apply">填入手记</button></details>
 <div id="fields"></div>
 <details id="more"><summary>单词、错题与听说读写</summary></details>
 <div id="end"></div>
@@ -155,6 +160,66 @@ $('file').onchange=async function(){
   if(confirm(info+'确认合并？')&&store({...data,...days})){openDay(current);say(info+(temporary?warning:''))}
  }catch{say('无法读取此备份，请检查 JSON 格式。')}
 }
+// Only read the clipboard after a user gesture. Preserve the original lesson.
+function fillLesson(source){
+ const text=source.replace(/\r\n?/g,'\n').trim()
+ if(!text)return say('请先复制一段学习内容。')
+ const lines=text.split('\n').map(s=>s.replace(/^[\s#>*•-]+/,'').replace(/\*\*/g,'').trim())
+ const dates=new Set()
+ for(const line of lines){
+  const match=line.match(/^(?:学习)?日期\s*[:：]\s*(.*)$/)
+  const parts=(match?match[1]:line).match(/^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?(?:\s|$)/)
+  if(!parts){
+   if(match)return say('日期无法识别，请改为「日期：2026-01-01」再试。')
+   continue
+  }
+  const d=parts[1]+'-'+parts[2].padStart(2,'0')+'-'+parts[3].padStart(2,'0')
+  if(!validDate(d)||d.startsWith('0000'))return say('日期无效，请核对原文。')
+  dates.add(d)
+ }
+ if(dates.size>1)return say('发现多个学习日期，请每次只复制一天。')
+ const target=[...dates][0]||current
+ if(dirty&&target!==current)return say('请先保存当前草稿，再导入其他日期。')
+ if(target!==current)openDay(target)
+ const body=inputs[1]
+ if(body.value.split('\n\n—— 追加 ——\n\n').includes(text))return say('当天已有相同内容，无需重复导入。')
+ body.value=body.value?body.value+'\n\n—— 追加 ——\n\n'+text:text
+ const fields=new Map(labels.map((label,i)=>[label,i]))
+ const aliases={主题:0,课程主题:0,标题:0,时长:3,学习时长:3,单词:4,词汇:4,错题:6,
+  成绩:11,教师评价:12,AI教师评价:12,明日计划:13,明日学习计划:13}
+ for(const [name,index] of Object.entries(aliases))fields.set(name,index)
+ for(const line of lines){
+  const day=line.match(/^(?:学习日\s*[:：]?\s*)?Day\s*[:：]?\s*(\d{1,3})(?!\d)/i)
+  if(day&&!inputs[2].value&&+day[1]>=1&&+day[1]<=365)inputs[2].value=String(+day[1])
+  const pair=line.match(/^([^:：]+?)\s*[:：]\s*(.+)$/)
+  if(!pair)continue
+  const i=fields.get(pair[1])
+  if(i===undefined||i===1||i===2||inputs[i].value)continue
+  let value=pair[2].trim()
+  if(i===3){
+   const m=value.match(/^(\d+)\s*(分钟|分|小时)?$/)
+   if(!m)continue
+   value=String(+m[1]*(m[2]==='小时'?60:1))
+   if(+value>1440)continue
+  }
+  inputs[i].value=value
+ }
+ dirty=true
+ $('pasteText').value=''
+ $('manual').open=false
+ say((dates.size?'已识别日期 ':'未识别日期，使用所选日期 ')+target+'。请核对后点「保存这一天」。')
+}
+$('paste').onclick=async()=>{
+ try{
+  const text=await navigator.clipboard.readText()
+  if(text.trim())return fillLesson(text)
+ }catch{}
+ $('manual').open=true
+ $('pasteText').focus()
+ say('请在下方长按粘贴，再点「填入手记」。')
+}
+$('apply').onclick=()=>fillLesson($('pasteText').value)
+
 render();openDay(today())
 
 let installEvent
