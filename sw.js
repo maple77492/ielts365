@@ -1,7 +1,7 @@
 const scope = self.registration.scope;
 const prefix = 'ielts365:' + scope + ':';
-const cacheName = prefix + '1.0.1';
-const files = ['index.html', 'manifest.json', 'icon192.png', 'icon512.png'];
+const cacheName = prefix + '1.1.0';
+const files = ['index.html', 'courses.js', 'manifest.json', 'icon192.png', 'icon512.png'];
 const urls = files.map(file => new URL(file, scope).href);
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache =>
@@ -28,3 +28,4 @@ self.addEventListener('fetch', event => {
     ));
   }
 });
+
