@@ -1,7 +1,10 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; worker-src 'self'; img-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<link rel="manifest" href="./app.webmanifest">
+<link rel="icon" href="./192.png">
+<meta name="theme-color" content="#124943">
 <title>IELTS 365 · 学习手记</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:680px;background:#f4f5ef;color:#173e39;font:16px/1.6 system-ui;padding:18px}
@@ -16,8 +19,14 @@ button{background:#e6efe9;border:none;cursor:pointer;font-weight:600}
 #save{background:#144c42;color:white;width:100%;margin-top:8px}
 p{font-size:14px;color:#536761;margin:8px 0}#msg{position:sticky;top:0;background:#e4f3bc;padding:9px;border-radius:9px;z-index:1}
 #list button{width:100%;margin-top:8px;text-align:left;overflow-wrap:anywhere}
+#install{background:#cce982;margin:12px 0 0}
+#network{color:#fff;margin-bottom:0}
+@media (display-mode: standalone){#install,#how{display:none}}
 </style>
-<header><small>IELTS 365　 /　离线日记</small><h1>学习手记</h1><div id="stats"></div></header>
+<header><small>IELTS 365　 /　离线日记</small><h1>学习手记</h1><div id="stats"></div><p id="network">正在准备离线使用…</p>
+<button id="install" hidden>安装到手机桌面</button></header>
+<details id="how"><summary>如何添加到安卓桌面？</summary>
+用 Chrome 打开本页，等待显示离线就绪。点击安装按钮，或点右上角 ⋮ → 添加到主屏幕 → 安装。若之前用下载版手记，请先在原文件中备份 JSON，再到本页底部导入。不要清除浏览器数据。</details>
 <p id="msg" role="status">仅存本机浏览器。请定期导出 JSON，清理浏览器可能丢失记录。</p>
 <section>
 <div class="row"><label>学习日期<input type="date" id="date"></label><button id="today">回到今天</button></div>
@@ -147,4 +156,49 @@ $('file').onchange=async function(){
  }catch{say('无法读取此备份，请检查 JSON 格式。')}
 }
 render();openDay(today())
+
+let installEvent
+window.addEventListener('beforeinstallprompt',event=>{
+  event.preventDefault()
+  installEvent=event
+  $('install').hidden=false
+})
+$('install').onclick=async()=>{
+  const event=installEvent
+  if(!event)return
+  installEvent=null
+  $('install').hidden=true
+  try{await event.prompt()}catch{$('how').open=true}
+}
+window.addEventListener('appinstalled',()=>{
+  $('install').hidden=true
+  $('how').hidden=true
+})
+async function prepareOffline(){
+  const reg=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'})
+  const ready=()=> {
+    $('network').textContent=reg.waiting && reg.active
+      ? '新版已就绪，保存后关闭所有手记窗口再打开。'
+      : '离线就绪 · 记录仅存本机'
+  }
+  function watch(){
+    const worker=reg.installing
+    worker?.addEventListener('statechange',()=>{
+      if(worker.state==='redundant'&&!reg.active)offlineError()
+      else if(reg.active)ready()
+    })
+  }
+  reg.addEventListener('updatefound',watch)
+  watch()
+  if(!reg.active&&!reg.installing&&!reg.waiting)throw Error()
+  await navigator.serviceWorker.ready
+  ready()
+  const refresh=()=>{if(!document.hidden&&navigator.onLine)reg.update().catch(()=>{})}
+  document.addEventListener('visibilitychange',refresh)
+  window.addEventListener('online',refresh)
+}
+function offlineError(){
+  $('network').textContent='离线安装未完成，请联网后用 Chrome 重新打开站点。'
+}
+prepareOffline().catch(offlineError)
 </script></html>

@@ -1,0 +1,16 @@
+{
+  "name": "IELTS 365 学习手记",
+  "short_name": "学习手记",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f5ef",
+  "theme_color": "#124943",
+  "lang": "zh-CN",
+  "icons": [
+    {"src":"192.png","type":"image/png","sizes":"192x192"},
+    {"src":"512.png","type":"image/png","sizes":"512x512"},
+    {"src":"512.png","type":"image/png","sizes":"512x512","purpose":"maskable"}
+  ]
+}
